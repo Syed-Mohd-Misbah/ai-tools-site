@@ -67,7 +67,7 @@
     .presets, .controls-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.5rem;
+      gap: 0.65rem;
       margin: 0.75rem 0 1rem;
       align-items: center;
     }
@@ -81,6 +81,17 @@
       font-size: 0.8rem;
     }
     .presets button:hover { background: #2d3658; }
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      flex: 1;
+      min-width: 220px;
+    }
+    .field-group label {
+      font-size: 0.78rem;
+      color: #9aa2c4;
+    }
     select, input[type="range"] {
       background: #0d111e;
       color: #eef0ff;
@@ -88,9 +99,9 @@
       border-radius: 0.6rem;
       padding: 0.55rem 0.75rem;
       font: inherit;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
+      width: 100%;
     }
-    select { flex: 1; min-width: 180px; }
     .btn-row {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -104,7 +115,7 @@
       background: linear-gradient(100deg, #8b68ff, #38d9c8);
       color: #0b0e18;
       font-weight: 700;
-      font-size: 0.98rem;
+      font-size: 0.95rem;
       cursor: pointer;
     }
     .secondary-btn {
@@ -115,7 +126,7 @@
       background: #232a45;
       color: #eef0ff;
       font-weight: 600;
-      font-size: 0.98rem;
+      font-size: 0.95rem;
       cursor: pointer;
     }
     .primary-btn:disabled, .secondary-btn:disabled { opacity: 0.6; cursor: wait; }
@@ -178,17 +189,31 @@
       <textarea id="ttsText" maxlength="3000" placeholder="Type or paste the text you want spoken aloud..."></textarea>
 
       <div class="controls-row">
-        <select id="aiVoice">
-          <option value="Joanna">AI Voice: Joanna (US Female - Neural)</option>
-          <option value="Matthew">AI Voice: Matthew (US Male - Neural)</option>
-          <option value="Amy">AI Voice: Amy (UK Female - Neural)</option>
-          <option value="Brian">AI Voice: Brian (UK Male - Neural)</option>
-          <option value="Kajal">AI Voice: Kajal (Indian English - Neural)</option>
-        </select>
-        <label style="font-size: 0.85rem; color: #9aa2c4;">
-          Speed: <span id="rateVal">1.0</span>x
+        <div class="field-group">
+          <label for="aiVoice">Cloud AI Voice (for Generate MP3)</label>
+          <select id="aiVoice">
+            <option value="Joanna">Joanna (US Female)</option>
+            <option value="Matthew">Matthew (US Male)</option>
+            <option value="Amy">Amy (UK Female)</option>
+            <option value="Brian">Brian (UK Male)</option>
+            <option value="Kajal">Kajal (Indian English Female)</option>
+            <option value="Aditi">Aditi (Indian English/Hindi)</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="browserVoice">Browser Voice (for Instant Speak)</label>
+          <select id="browserVoice">
+            <option value="">Default System Voice</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="controls-row">
+        <div class="field-group">
+          <label for="rateSlider">Speed: <span id="rateVal">1.0</span>x</label>
           <input type="range" id="rateSlider" min="0.6" max="1.6" step="0.1" value="1" oninput="document.getElementById('rateVal').textContent = Number(this.value).toFixed(1)" />
-        </label>
+        </div>
       </div>
 
       <div class="btn-row">
@@ -212,6 +237,27 @@
     function addStyle(styleText) {
       const box = document.getElementById("imgPrompt");
       if (!box.value.includes(styleText)) box.value += styleText;
+    }
+
+    // Load all built-in browser/Edge voices into the second dropdown
+    let availableBrowserVoices = [];
+    function populateBrowserVoices() {
+      if (!("speechSynthesis" in window)) return;
+      availableBrowserVoices = window.speechSynthesis.getVoices();
+      const select = document.getElementById("browserVoice");
+      if (!availableBrowserVoices.length) return;
+
+      select.innerHTML = "";
+      availableBrowserVoices.forEach((voice, index) => {
+        const opt = document.createElement("option");
+        opt.value = index;
+        opt.textContent = `${voice.name} (${voice.lang})`;
+        select.appendChild(opt);
+      });
+    }
+    if ("speechSynthesis" in window) {
+      populateBrowserVoices();
+      window.speechSynthesis.onvoiceschanged = populateBrowserVoices;
     }
 
     async function generateImage() {
@@ -262,11 +308,11 @@
       }
 
       btn.disabled = true;
-      status.textContent = "Generating AI voice...";
+      status.textContent = `Generating ${voice} AI voice...`;
       output.innerHTML = "";
 
       try {
-        const audio = await puter.ai.txt2speech(text, { voice: voice, engine: "neural" });
+        const audio = await puter.ai.txt2speech(text, voice);
         audio.controls = true;
         audio.playbackRate = rate;
         output.appendChild(audio);
@@ -275,13 +321,13 @@
         if (audio.src) {
           const dl = document.createElement("a");
           dl.href = audio.src;
-          dl.download = "ai-voice.mp3";
+          dl.download = `${voice.toLowerCase()}-voice.mp3`;
           dl.className = "download-btn";
           dl.textContent = "Download MP3";
           output.appendChild(dl);
         }
 
-        status.textContent = "Done! Playing audio.";
+        status.textContent = `Done! Playing ${voice}.`;
       } catch (err) {
         status.textContent = "Could not generate AI voice. Try Instant Speak or sign in to Puter.";
       } finally {
@@ -292,6 +338,7 @@
     function speakBrowserVoice() {
       const text = document.getElementById("ttsText").value.trim();
       const rate = Number(document.getElementById("rateSlider").value);
+      const voiceIndex = document.getElementById("browserVoice").value;
       const status = document.getElementById("ttsStatus");
 
       if (!text) {
@@ -306,6 +353,9 @@
 
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
+      if (voiceIndex !== "" && availableBrowserVoices[voiceIndex]) {
+        utterance.voice = availableBrowserVoices[voiceIndex];
+      }
       utterance.rate = rate;
       utterance.onstart = () => { status.textContent = "Speaking with browser voice..."; };
       utterance.onend = () => { status.textContent = "Finished speaking."; };
